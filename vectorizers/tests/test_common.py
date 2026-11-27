@@ -23,6 +23,7 @@ from vectorizers import WassersteinVectorizer
 from vectorizers import ApproximateWassersteinVectorizer
 from vectorizers import SinkhornVectorizer
 from vectorizers import LZCompressionVectorizer
+from vectorizers import cast_tokens_to_strings
 from pynndescent.distances import cosine
 
 from vectorizers.ngram_vectorizer import ngrams_of, _row_ids
@@ -757,6 +758,12 @@ def test_token_cooccurrence_vectorizer_mixed():
     vectorizer = TokenCooccurrenceVectorizer()
     with pytest.raises(ValueError):
         vectorizer.fit_transform(mixed_token_data)
+
+
+def test_mixed_token_error_suggests_cast_tokens_to_strings():
+    with pytest.raises(ValueError, match=r"vectorizers\.cast_tokens_to_strings\(X\)"):
+        TokenCooccurrenceVectorizer().fit_transform(mixed_token_data)
+    TokenCooccurrenceVectorizer().fit_transform(cast_tokens_to_strings(mixed_token_data))
 
 
 def test_ngram_vectorizer_basic():

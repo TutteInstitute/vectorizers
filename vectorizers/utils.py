@@ -206,7 +206,7 @@ def validate_homogeneous_token_types(data):
         raise ValueError(
             "Heterogeneous token types are not supported -- please cast "
             "your tokens to a single type. You can use "
-            '"X = vectorizers.cast_tokens_to_string(X)" to achieve '
+            '"X = vectorizers.cast_tokens_to_strings(X)" to achieve '
             "this."
         )
     else:
