@@ -585,6 +585,10 @@ def sinkhorn_vectors_sparse_internal(
 
         if spherical_vectors:
             l2_normalize(transport_images)
+        else:
+            # Transported first moments must be divided by reference mass.
+            for i in range(transport_images.shape[0]):
+                transport_images[i] /= reference_dist[i]
 
         transport_vectors = transport_images - reference_vectors
 
@@ -1286,6 +1290,7 @@ def sinkhorn_vectors_sparse(
                     reference_distribution,
                     reference_vectors,
                     sub_cost,
+                    spherical_vectors=(metric == cosine),
                 )
             )
         sinkhorn_vectors = np.vstack(completed_chunks)
@@ -1335,6 +1340,7 @@ def sinkhorn_vectors_sparse(
                         reference_distribution,
                         reference_vectors,
                         sub_cost,
+                        spherical_vectors=(metric == cosine),
                     )
                 )
 
@@ -1670,8 +1676,6 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                     else:
                         reference_size = self.reference_size
 
-                    lot_dimension = reference_size * vectors.shape[1]
-                    block_size = max(1, memory_size // (lot_dimension * 8))
                     u, s, v = scipy.sparse.linalg.svds(X, k=1)
                     reference_center = v @ vectors
                     if metric == cosine:
@@ -1691,6 +1695,9 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                 else:
                     self.reference_distribution_ = reference_distribution
                     self.reference_vectors_ = reference_vectors
+
+                lot_dimension = self.reference_vectors_.size
+                block_size = max(1, memory_size // (lot_dimension * 8))
 
                 if self.method == "LOT_exact":
                     self.embedding_, self.components_ = lot_vectors_sparse(
@@ -1834,9 +1841,6 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                     "have vectors formatted as a list of 2d arrays."
                 )
 
-            lot_dimension = reference_size * vectors[0].shape[1]
-            block_size = max(1, memory_size // (lot_dimension * 8))
-
             if reference_vectors is None:
                 if metric == cosine:
                     reference_center = np.mean(
@@ -1872,6 +1876,9 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
             else:
                 self.reference_distribution_ = reference_distribution
                 self.reference_vectors_ = reference_vectors
+
+            lot_dimension = self.reference_vectors_.size
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             self.embedding_, self.components_ = lot_vectors_dense(
                 sample_vectors,
@@ -2041,6 +2048,7 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                         metric=metric,
                         max_distribution_size=self.max_distribution_size,
                         chunk_size=chunk_size,
+                        spherical_vectors=(metric == cosine),
                     )
 
                     result_blocks.append(block @ self.components_.T)
@@ -2076,6 +2084,7 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                                 self.reference_distribution_,
                                 self.reference_vectors_,
                                 sub_cost,
+                                spherical_vectors=(metric == cosine),
                             )
                         )
                     block = np.vstack(completed_chunks)
@@ -2095,7 +2104,7 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
             # The constructor ensures that only implemented options are selected
             if self.method == "LOT_exact":
                 lot_dimension = self.reference_vectors_.size
-                block_size = memory_size // (lot_dimension * 8)
+                block_size = max(1, memory_size // (lot_dimension * 8))
 
                 # Checked to ensure this was not None in the constructor
                 n_rows = self.generator_n_distributions
@@ -2154,7 +2163,7 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                 )
             # TODO: should probably check the vectors is also of the right type
             lot_dimension = self.reference_vectors_.size
-            block_size = memory_size // (lot_dimension * 8)
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             n_rows = len(X)
             n_blocks = (n_rows // block_size) + 1
@@ -2189,7 +2198,7 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                     start = i * 512
                     end = min(start + 512, len(X))
                     sample_vectors.extend(
-                        tuple(np.ascontiguousarray(vectors[start:end]))
+                        tuple(np.ascontiguousarray(v) for v in vectors[start:end])
                     )
 
             result_blocks = []
@@ -2205,6 +2214,7 @@ class WassersteinVectorizer(BaseEstimator, TransformerMixin):
                     metric=metric,
                     max_distribution_size=self.max_distribution_size,
                     chunk_size=chunk_size,
+                    spherical_vectors=(metric == cosine),
                 )
 
                 result_blocks.append(block @ self.components_.T)
@@ -2384,8 +2394,6 @@ class SinkhornVectorizer(BaseEstimator, TransformerMixin):
                 else:
                     reference_size = self.reference_size
 
-                lot_dimension = reference_size * vectors.shape[1]
-                block_size = max(1, memory_size // (lot_dimension * 8))
                 u, s, v = scipy.sparse.linalg.svds(X, k=1)
                 reference_center = v @ vectors
                 if metric == cosine:
@@ -2404,6 +2412,9 @@ class SinkhornVectorizer(BaseEstimator, TransformerMixin):
             else:
                 self.reference_distribution_ = reference_distribution
                 self.reference_vectors_ = reference_vectors
+
+            lot_dimension = self.reference_vectors_.size
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             self.embedding_, self.components_ = sinkhorn_vectors_sparse(
                 vectors,
@@ -2549,6 +2560,7 @@ class SinkhornVectorizer(BaseEstimator, TransformerMixin):
                             self.reference_distribution_,
                             self.reference_vectors_,
                             sub_cost,
+                            spherical_vectors=(metric == cosine),
                         )
                     )
                 block = np.vstack(completed_chunks)
@@ -2899,8 +2911,6 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
                 else:
                     reference_size = self.reference_size
 
-                lot_dimension = reference_size * vectors.shape[1]
-                block_size = max(1, memory_size // (lot_dimension * 8))
                 u, s, v = scipy.sparse.linalg.svds(X, k=1)
                 reference_center = v @ vectors
                 if metric == cosine:
@@ -2919,6 +2929,9 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
             else:
                 self.reference_distribution_ = reference_distribution
                 self.reference_vectors_ = reference_vectors
+
+            lot_dimension = self.reference_vectors_.size
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             self.embedding_, self.components_ = lot_vectors_sparse(
                 vectors,
@@ -2940,7 +2953,7 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
                     "WassersteinVectorizer on a generator must specify reference_vectors!"
                 )
             if self.reference_size is not None:
-                if reference_vectors.shape[0] == self.reference_size:
+                if reference_vectors.shape[0] != self.reference_size:
                     raise ValueError(
                         f"Specified reference size {self.reference_size} does not match the size "
                         f"of the reference vectors give ({reference_vectors.shape[0]})"
@@ -3020,9 +3033,6 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
                     "have vectors formatted as a list of 2d arrays."
                 )
 
-            lot_dimension = reference_size * vectors[0].shape[1]
-            block_size = max(1, memory_size // (lot_dimension * 8))
-
             if reference_vectors is None:
                 if metric == cosine:
                     reference_center = np.mean(
@@ -3058,6 +3068,9 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
             else:
                 self.reference_distribution_ = reference_distribution
                 self.reference_vectors_ = reference_vectors
+
+            lot_dimension = self.reference_vectors_.size
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             self.embedding_, self.components_ = lot_vectors_dense(
                 sample_vectors,
@@ -3203,6 +3216,7 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
                     metric=metric,
                     max_distribution_size=self.max_distribution_size,
                     chunk_size=chunk_size,
+                    spherical_vectors=(metric == cosine),
                 )
 
                 result_blocks.append(block @ self.components_.T)
@@ -3211,7 +3225,7 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
 
         elif isinstance(X, GeneratorType) or isinstance(vectors, GeneratorType):
             lot_dimension = self.reference_vectors_.size
-            block_size = memory_size // (lot_dimension * 8)
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             if n_distributions is None:
                 raise ValueError(
@@ -3267,7 +3281,7 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
 
         elif type(X) in (list, tuple, numba.typed.List):
             lot_dimension = self.reference_vectors_.size
-            block_size = memory_size // (lot_dimension * 8)
+            block_size = max(1, memory_size // (lot_dimension * 8))
 
             n_rows = len(X)
             n_blocks = (n_rows // block_size) + 1
@@ -3302,7 +3316,7 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
                     start = i * 512
                     end = min(start + 512, len(X))
                     sample_vectors.extend(
-                        tuple(np.ascontiguousarray(vectors[start:end]))
+                        tuple(np.ascontiguousarray(v) for v in vectors[start:end])
                     )
 
             result_blocks = []
@@ -3318,6 +3332,7 @@ class WassersteinVectorizerOld(BaseEstimator, TransformerMixin):
                     metric=metric,
                     max_distribution_size=self.max_distribution_size,
                     chunk_size=chunk_size,
+                    spherical_vectors=(metric == cosine),
                 )
 
                 result_blocks.append(block @ self.components_.T)
