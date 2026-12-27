@@ -343,12 +343,16 @@ class InformationWeightTransformer(BaseEstimator, TransformerMixin):
             self.information_weights_ /= mean_weight
             # This should never happen
         self.information_weights_ = np.maximum(self.information_weights_, 0.0)
+        unsupervised_power = (
+            (1.0 - self.supervision_weight) * self.weight_power
+            if y is not None
+            else self.weight_power
+        )
         self.information_weights_ = np.power(
-            self.information_weights_, self.weight_power
+            self.information_weights_, unsupervised_power
         )
 
         if y is not None:
-            unsupervised_power = (1.0 - self.supervision_weight) * self.weight_power
             supervised_power = self.supervision_weight * self.weight_power
 
             target_classes = np.unique(y)
@@ -365,7 +369,7 @@ class InformationWeightTransformer(BaseEstimator, TransformerMixin):
                 target=target,
                 column_groups=column_groups,
             )
-            mean_supervised_weight = np.mean(self.information_weights_)
+            mean_supervised_weight = np.mean(self.supervised_weights_)
             if mean_supervised_weight > 0:
                 self.supervised_weights_ /= mean_supervised_weight
             # This should never happen

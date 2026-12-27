@@ -199,6 +199,26 @@ def test_iw_transformer(prior_strength, approx_prior):
     assert np.allclose(result.toarray(), transform.toarray())
 
 
+@pytest.mark.parametrize("supervision_weight", [0.0, 0.5, 1.0])
+def test_iw_supervision_weight(supervision_weight):
+    X = scipy.sparse.csr_matrix([[2, 1, 0], [0, 1, 2], [0, 0, 3], [0, 0, 3]])
+    y = np.array([0, 0, 1, 1])
+    # Summing the rows per class makes the first two columns indistinguishable.
+    by_class = scipy.sparse.csr_matrix([[2, 2, 2], [0, 0, 6]])
+    params = dict(approx_prior=False, prior_strength=1.0, weight_power=2.0)
+    rows = InformationWeightTransformer(**params).fit(X)
+    classes = InformationWeightTransformer(**params).fit(by_class)
+
+    transformer = InformationWeightTransformer(
+        supervision_weight=supervision_weight, **params
+    ).fit(X, y)
+    expected = (
+        rows.information_weights_ ** (1 - supervision_weight)
+        * classes.information_weights_**supervision_weight
+    )
+    np.testing.assert_allclose(transformer.information_weights_, expected)
+
+
 @pytest.mark.parametrize("prior_strength", [0.1, 1.0])
 @pytest.mark.parametrize("approx_prior", [True, False])
 @pytest.mark.parametrize("target", [None, np.array([0, 1, 1])])
