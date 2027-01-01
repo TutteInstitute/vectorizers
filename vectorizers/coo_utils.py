@@ -112,6 +112,9 @@ def merge_all_sum_duplicates(coo):
 def coo_sum_duplicates(coo):
     upper_lim = coo.ind[0]
     lower_lim = np.abs(coo.min[0])
+    if lower_lim >= upper_lim:
+        merge_sum_duplicates(coo)
+        return
 
     perm = np.argsort(coo.key[lower_lim:upper_lim])
 
@@ -140,12 +143,11 @@ def coo_sum_duplicates(coo):
             this_key = coo.key[i]
             sum_ind += 1
 
-    if this_key != coo.key[upper_lim]:
-        coo.row[sum_ind] = this_row
-        coo.col[sum_ind] = this_col
-        coo.val[sum_ind] = this_val
-        coo.key[sum_ind] = this_key
-        sum_ind += 1
+    coo.row[sum_ind] = this_row
+    coo.col[sum_ind] = this_col
+    coo.val[sum_ind] = this_val
+    coo.key[sum_ind] = this_key
+    sum_ind += 1
 
     coo.ind[0] = sum_ind
     merge_sum_duplicates(coo)
